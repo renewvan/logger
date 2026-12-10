@@ -5,6 +5,8 @@ from __future__ import annotations
 
 import argparse
 import logging
+import signal
+import sys
 
 from logger.config import load_config
 from logger.subscriber import Subscriber
@@ -26,6 +28,8 @@ def main() -> None:
     config = load_config()
     writer = Writer(config.influx)
     subscriber = Subscriber(config.mqtt, writer)
+    # `docker stop` sends SIGTERM: exit through `finally` so the pending batch is flushed.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     try:
         subscriber.run_forever()
     finally:
