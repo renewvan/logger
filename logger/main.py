@@ -15,7 +15,7 @@ from logger.writer import Writer
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="renewvan/logger: renewvan/# -> InfluxDB point writer"
+        description="renewvan/logger: renewvan/entity/# -> InfluxDB point writer"
     )
     parser.add_argument("-d", "--debug", action="store_true", help="Enable debug logging")
     args = parser.parse_args()

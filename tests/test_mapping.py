@@ -78,22 +78,24 @@ def test_entity_identity_strings_driver_and_name_are_not_logged():
         ("temperature", "cabin"),
         ("tilt", "main"),
     ]:
-        assert topic_to_point(f"renewvan/{domain}/{entity_id}/driver", '"venus"') is None
-        assert topic_to_point(f"renewvan/{domain}/{entity_id}/name", '"House battery"') is None
+        assert topic_to_point(f"renewvan/entity/{domain}/{entity_id}/driver", '"venus"') is None
+        assert (
+            topic_to_point(f"renewvan/entity/{domain}/{entity_id}/name", '"House battery"') is None
+        )
 
 
 def test_cleared_retained_topic_is_not_logged():
     # A driver clears a retained topic with an empty payload when a reading stops being valid
     # (e.g. Venus sends null for charge_state). That means "no value", not a data point.
-    assert topic_to_point("renewvan/battery/290/charge_state", "") is None
-    assert topic_to_point("renewvan/battery/290/soc_pct", "") is None
+    assert topic_to_point("renewvan/entity/battery/290/charge_state", "") is None
+    assert topic_to_point("renewvan/entity/battery/290/soc_pct", "") is None
 
 
 def test_battery_optional_time_fields_are_logged():
-    point = topic_to_point("renewvan/battery/290/time_since_full_charge_s", "169036")
+    point = topic_to_point("renewvan/entity/battery/290/time_since_full_charge_s", "169036")
     assert point.to_line_protocol().startswith("battery,id=290 ")
     assert "time_since_full_charge_s=169036" in point.to_line_protocol()
-    point = topic_to_point("renewvan/battery/290/time_to_go_s", "98400.0")
+    point = topic_to_point("renewvan/entity/battery/290/time_to_go_s", "98400.0")
     assert "time_to_go_s=98400" in point.to_line_protocol()
 
 
@@ -107,10 +109,10 @@ def test_solar_fields_map_to_solar_measurement():
         ("yield_today_wh", "120.0", "yield_today_wh=120"),
     ]
     for prop, payload, expected_field in fixtures:
-        line = topic_to_point(f"renewvan/solar/291/{prop}", payload).to_line_protocol()
+        line = topic_to_point(f"renewvan/entity/solar/291/{prop}", payload).to_line_protocol()
         assert line.startswith("solar,id=291 ")
         assert expected_field in line
-    line = topic_to_point("renewvan/solar/291/charge_state", '"bulk"').to_line_protocol()
+    line = topic_to_point("renewvan/entity/solar/291/charge_state", '"bulk"').to_line_protocol()
     assert 'charge_state="bulk"' in line
 
 
@@ -122,11 +124,11 @@ def test_charger_fields_map_to_charger_measurement():
         ("input_voltage_v", "12.54", "input_voltage_v=12.54"),
     ]
     for prop, payload, expected_field in fixtures:
-        line = topic_to_point(f"renewvan/charger/288/{prop}", payload).to_line_protocol()
+        line = topic_to_point(f"renewvan/entity/charger/288/{prop}", payload).to_line_protocol()
         assert line.startswith("charger,id=288 ")
         assert expected_field in line
     for prop, payload in [("source", '"alternator"'), ("charge_state", '"absorption"')]:
-        line = topic_to_point(f"renewvan/charger/288/{prop}", payload).to_line_protocol()
+        line = topic_to_point(f"renewvan/entity/charger/288/{prop}", payload).to_line_protocol()
         assert f'{prop}="' in line
 
 
@@ -184,10 +186,10 @@ def test_malformed_topic_is_not_logged():
     assert topic_to_point(*fx.MALFORMED_TOPIC) is None
 
 
-# --- demo namespace -----------------------------------------------------------------------------
-# The hub's simulated van is published under `renewvan/demo/...`, i.e. INSIDE the `renewvan/#`
-# subscription this logger holds (hub docs/demo-mode.md). Nothing simulated may ever be written to
-# InfluxDB: it would sit in the real van's history next to real readings.
+# --- topic kinds (renewvan/hub ADR 0039) -------------------------------------------------------
+# Only `renewvan/entity/...` is history. Driver, hub and demo topics, and the pre-contract-2 layout
+# `renewvan/<domain>/<id>/<property>`, must never become points. Simulated (demo) readings in
+# particular would sit in the real van's history next to real readings.
 
 
 def _logged_properties():
@@ -196,31 +198,51 @@ def _logged_properties():
     return [(domain, prop) for domain, props in _FIELDS.items() for prop in props]
 
 
-def test_every_logged_property_is_dropped_under_the_demo_namespace():
+def test_entity_topic_gives_the_same_point_the_old_topic_gave():
+    """Measurement = domain, tag id, field = property: history stays continuous across the move."""
+    point = topic_to_point("renewvan/entity/tank/fresh/level_pct", "63.5")
+    assert point.to_line_protocol() == "tank,id=fresh level_pct=63.5"
+
+
+def test_every_logged_property_is_dropped_outside_the_entity_kind():
     """Derived from the logger's own field table, so a newly logged property is covered too."""
     cases = _logged_properties()
     assert cases, "the logger logs at least one property"
     for domain, prop in cases:
-        for payload in ("1", "true", '"ok"', "12.5"):
-            assert topic_to_point(f"renewvan/demo/{domain}/house/{prop}", payload) is None, (
-                domain,
-                prop,
-            )
+        for topic in (
+            f"renewvan/{domain}/house/{prop}",  # old layout
+            f"renewvan/demo/entity/{domain}/house/{prop}",
+            f"renewvan/demo/{domain}/house/{prop}",  # old demo layout
+            f"renewvan/driver/{domain}/house/{prop}",
+            f"renewvan/hub/{domain}/house/{prop}",
+        ):
+            for payload in ("1", "true", '"ok"', "12.5"):
+                assert topic_to_point(topic, payload) is None, (topic, payload)
 
 
-def test_the_demo_switch_and_health_topics_are_not_logged():
+def test_driver_hub_and_demo_topics_are_not_logged():
     for topic in (
+        "renewvan/driver/tank/info",
+        "renewvan/driver/tank/health",
+        "renewvan/driver/esp32-front/winter-mode",
+        "renewvan/driver/router/raw/main",
+        "renewvan/hub/status",
+        "renewvan/hub/fleet",
+        "renewvan/hub/kiosk/display/brightness",
+        "renewvan/hub/tailscale/status",
         "renewvan/demo/enabled",
         "renewvan/demo/enabled/set",
         "renewvan/demo/health",
-        "renewvan/demo/router/health",
+        "renewvan/demo/driver/router/health",
     ):
         assert topic_to_point(topic, "true") is None, topic
 
 
-def test_demo_is_not_a_logged_domain():
-    """A real entity whose domain slot said `demo` would otherwise be a four-segment match."""
+def test_reserved_kind_names_are_not_logged_domains():
     from logger.mapping import _FIELDS
 
-    assert "demo" not in _FIELDS
-    assert topic_to_point("renewvan/demo/level_pct", "50") is None
+    assert not {"entity", "driver", "hub", "demo"} & _FIELDS.keys()
+
+
+def test_entity_set_command_is_not_logged():
+    assert topic_to_point("renewvan/entity/relay/lights/state/set", "true") is None
