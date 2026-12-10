@@ -1,1 +1,1 @@
-"""renewvan/logger: renewvan/# -> InfluxDB point writer."""
+"""renewvan/logger: renewvan/entity/# -> InfluxDB point writer."""

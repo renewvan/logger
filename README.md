@@ -1,15 +1,19 @@
 # logger
 
-`renewvan/#` → InfluxDB point writer for the Renewvan hub. Subscribes every
-topic on the Renewvan bus and writes one InfluxDB point per MQTT message
+`renewvan/entity/#` → InfluxDB point writer for the Renewvan hub. Subscribes
+every entity topic on the Renewvan bus and writes one InfluxDB point per MQTT message
 received — no fixed-interval sampling, no downsampling, no batching/rollup
 logic.
 
 ## Mapping
 
-One InfluxDB measurement per entity type (`tank`, `relay`, `battery`,
-`solar`, `charger`, `router`, `temperature`), tagged by `id` (the topic's
-`<id>` path segment):
+A topic `renewvan/entity/<domain>/<id>/<property>` becomes one point in
+measurement `<domain>` (`tank`, `relay`, `battery`, `solar`, `charger`,
+`router`, `temperature`), tagged by `id`, with field `<property>`. That is
+the same point the pre-contract-2 topic `renewvan/<domain>/<id>/<property>`
+gave, so history is continuous across the topic-kinds move
+([renewvan/hub ADR 0039](https://github.com/renewvan/hub/blob/main/docs/adr/0039-topic-kinds.md)).
+Driver, hub and demo topics, and the old layout, are never logged.
 
 | Measurement | Fields logged |
 |---|---|
@@ -23,6 +27,9 @@ preference, C/F) are **not** logged as time-series points —
 they're static identity config, not history.
 Any other topic (unrecognized domain, unrecognized property, malformed
 topic shape) is silently dropped.
+
+The logger only reads: it publishes nothing (no last will, no health
+topic), so its broker account needs no write rule.
 
 The MQTT-message → InfluxDB-point mapping lives in `logger/mapping.py` as
 a pure function (no network, no broker, no InfluxDB client) — this is

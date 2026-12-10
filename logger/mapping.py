@@ -1,4 +1,8 @@
-"""Pure mapping: renewvan/<domain>/<id>/<property> MQTT message -> InfluxDB point.
+"""Pure mapping: renewvan/entity/<domain>/<id>/<property> MQTT message -> InfluxDB point.
+
+The point (measurement = domain, tag `id`, field = property) is the same one the pre-contract-2
+topic `renewvan/<domain>/<id>/<property>` gave, so history is continuous across the move
+(renewvan/hub ADR 0039). Every other topic (driver, hub, demo, old layout) maps to no point.
 
 No network, no broker, no InfluxDB client — this is the seam the ticket's
 acceptance criteria unit-test against fixture topics/payloads. The thin
@@ -99,9 +103,9 @@ def topic_to_point(topic: str, payload: str) -> Point | None:
     if not payload:
         return None
     parts = topic.split("/")
-    if len(parts) != 4 or parts[0] != "renewvan":
+    if len(parts) != 5 or parts[:2] != ["renewvan", "entity"]:
         return None
-    _, domain, entity_id, prop = parts
+    _, _, domain, entity_id, prop = parts
 
     fields = _FIELDS.get(domain)
     if fields is None or prop not in fields:

@@ -1,4 +1,5 @@
-"""Persistent MQTT subscription on `renewvan/#`: every message received is run
+"""Persistent MQTT subscription on `renewvan/entity/#` (entity topics only; the logger
+publishes nothing): every message received is run
 through `mapping.topic_to_point` and, if it maps to a point, written
 immediately (no sampling; writer.py batches the HTTP writes). Thin I/O adapter around paho-mqtt;
 not unit-tested (see mapping.py for the tested seam).
@@ -16,7 +17,7 @@ from logger.writer import Writer
 
 logger = logging.getLogger(__name__)
 
-VAN_BUS_WILDCARD = "renewvan/#"
+ENTITY_WILDCARD = "renewvan/entity/#"
 
 
 class Subscriber:
@@ -33,7 +34,7 @@ class Subscriber:
     def _on_connect(self, client, userdata, flags, rc):  # noqa: ANN001
         if rc == 0:
             logger.info("Connected to MQTT broker %s:%s", self._config.host, self._config.port)
-            client.subscribe(VAN_BUS_WILDCARD, qos=1)
+            client.subscribe(ENTITY_WILDCARD, qos=1)
         else:
             logger.error("MQTT connect failed with rc=%s", rc)
 
