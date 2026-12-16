@@ -9,7 +9,7 @@ acceptance criteria unit-test against fixture topics/payloads. The thin
 MQTT/InfluxDB I/O adapters (subscriber.py, writer.py) call this and are not
 unit-tested themselves (docs/porting pattern: seam is the pure function).
 
-One InfluxDB measurement per entity type (tank/relay/battery/router), tagged by
+One InfluxDB measurement per entity type (tank/relay/battery/router/camera/...), tagged by
 `id` (the topic's <id> segment). Field whitelist per measurement below is
 the single source of truth for what gets logged; `tank.fluid_type`/
 `capacity_l` are deliberately absent — they're static identity config, not
@@ -75,6 +75,13 @@ _FIELDS: dict[str, dict[str, type]] = {
     "temperature": {
         "temperature_c": float,
         "status": str,
+    },
+    # Not stream_main/stream_sub (identity) nor last_detection: Frigate keeps the Detections and
+    # their clips (renewvan/hub ADR 0040).
+    "camera": {
+        "reachable": bool,
+        "person": bool,
+        "motion": bool,
     },
 }
 
