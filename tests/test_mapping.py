@@ -178,6 +178,26 @@ def test_temperature_unit_is_not_logged():
     assert topic_to_point(*fx.TEMPERATURE_UNIT) is None
 
 
+def test_camera_booleans_map_to_camera_measurement():
+    for prop, payload, expected in (
+        ("reachable", "true", "reachable=true"),
+        ("person", "false", "person=false"),
+        ("motion", "true", "motion=true"),
+    ):
+        line = topic_to_point(f"renewvan/entity/camera/ws01/{prop}", payload).to_line_protocol()
+        assert line.startswith("camera,id=ws01 ")
+        assert expected in line
+
+
+def test_camera_streams_and_last_detection_are_not_logged():
+    for prop, payload in (
+        ("stream_main", '"ws01_main"'),
+        ("stream_sub", '"ws01_sub"'),
+        ("last_detection", '{"id": "x", "label": "person"}'),
+    ):
+        assert topic_to_point(f"renewvan/entity/camera/ws01/{prop}", payload) is None
+
+
 def test_unknown_domain_is_not_logged():
     assert topic_to_point(*fx.UNKNOWN_DOMAIN) is None
 
